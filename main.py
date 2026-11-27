@@ -1,31 +1,68 @@
 from PyQt6.QtCore import QTimerEvent, Qt
-from PyQt6.QtGui import QCloseEvent, QKeyEvent
-from PyQt6.QtWidgets import QApplication, QMainWindow, QWidget, QLabel
-import sys
-import subprocess
-import threading
-import pty
-import select
-import os
+from PyQt6.QtGui import QCloseEvent, QFocusEvent, QKeyEvent, QTextCursor, QTextCharFormat, QFont, QBrush, QColor
+from PyQt6.QtWidgets import QApplication, QMainWindow, QWidget, QTextEdit, QPlainTextEdit, QHBoxLayout
+import sys, subprocess, threading
+import pty, select, os, struct, fcntl, termios
+import colorama
 
 app = QApplication(sys.argv)
+
+class Output(QTextEdit):
+    def __init__(self, parent: MainWindow) -> None:
+        super().__init__(None, parent)
+        self.mw = parent
+    def focusInEvent(self, e: QFocusEvent | None) -> None:
+        self.mw.input.setFocus(Qt.FocusReason.MouseFocusReason)
+        return super().focusInEvent(e)
+
+class Input(QPlainTextEdit):
+    def __init__(self, parent: MainWindow) -> None:
+        self.mw = parent
+        super().__init__('', parent)
+    def keyPressEvent(self, a0: QKeyEvent | None) -> None:
+        if type(a0) == QKeyEvent:
+            match a0.key():
+                case 16777219:
+                    os.write(self.mw.masters[2], b'\b')
+                    self.mw.output.textCursor().deletePreviousChar()
+        return super().keyPressEvent(a0)
 
 class MainWindow(QMainWindow):
     def __init__(self, /, parent: QWidget | None = None) -> None:
         super().__init__(parent)
         self.show()
         self.setWindowTitle('ColorfulTerminal')
-        self.output = QLabel()
+        self.output = Output(parent=self)
+        self.term_size = (20, 20)
+        self.output.setReadOnly(True)
+        self.input = Input(parent=self)
+        self.input.textChanged.connect(self.text_inputted)
         self.timer_id = self.startTimer(1, Qt.TimerType.CoarseTimer)
         mo, so = pty.openpty()
         me, se = pty.openpty()
         mi, si = pty.openpty()
+        fcntl.ioctl(mo, termios.TIOCSWINSZ, struct.pack('HHHH', self.term_size[0], self.term_size[1], 0, 0))
+        fcntl.ioctl(me, termios.TIOCSWINSZ, struct.pack('HHHH', self.term_size[0], self.term_size[1], 0, 0))
+        fcntl.ioctl(mi, termios.TIOCSWINSZ, struct.pack('HHHH', self.term_size[0], self.term_size[1], 0, 0))
         self.masters = [mo, me, mi]
 
-        self.process = subprocess.Popen(['/bin/sh'], stdin=si, stdout=so, stderr=se, close_fds=True, bufsize=1)
+        env = os.environ.copy()
+        self.process = subprocess.Popen(['/bin/sh'], stdin=si, stdout=so, stderr=se, close_fds=True, bufsize=1, env=env)
         self.stdout_thread = None
         self.textout = b''
-        self.setCentralWidget(self.output)
+
+        maincontainer = QWidget()
+        mainbox = QHBoxLayout()
+        maincontainer.setLayout(mainbox)
+        mainbox.addWidget(self.output)
+        mainbox.addWidget(self.input)
+        self.setCentralWidget(maincontainer)
+
+    def text_inputted(self):
+        if self.input.toPlainText() != '':
+            os.write(self.masters[2], self.input.toPlainText().encode())
+            self.textout = self.input.toPlainText().encode()
+            self.input.setPlainText('')
 
     def stdout_thread_func(self):
         r, _, _ = select.select(self.masters[:2], [], [], 0.04)
@@ -43,17 +80,6 @@ class MainWindow(QMainWindow):
                 self.process.kill()
 
         return super().closeEvent(a0)
-
-    def keyPressEvent(self, a0: QKeyEvent | None) -> None:
-        if type(a0) == QKeyEvent:
-            match a0.key():
-                case 16777220:
-                    os.write(self.masters[2], b'\n')
-                    self.textout = b'\n'
-                case _:
-                    os.write(self.masters[2], a0.key().to_bytes(1).lower())
-                    self.textout = a0.key().to_bytes(1).lower()
-        return super().keyPressEvent(a0)
     
     def timerEvent(self, a0: QTimerEvent | None) -> None:
         if self.process.returncode == None:
@@ -62,7 +88,13 @@ class MainWindow(QMainWindow):
                 self.stdout_thread.start()
             else:
                 if not self.stdout_thread.is_alive() and self.textout != b'':
-                    self.output.setText(self.output.text()+self.textout.decode('latin-1'))
+                    cursor = QTextCursor(self.output.textCursor())
+                    cursor.movePosition(cursor.MoveOperation.End)
+                    f = QTextCharFormat()
+                    f.setFontWeight(QFont.Weight.DemiBold)
+                    f.setForeground(QBrush(QColor("black")))
+                    cursor.setCharFormat(f)
+                    cursor.insertText(self.textout.decode('latin-1'))
                     self.textout = b''
                     self.stdout_thread = None
             if type(a0) == QTimerEvent:
