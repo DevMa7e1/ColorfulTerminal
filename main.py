@@ -5,6 +5,7 @@ import sys, subprocess, threading
 import pty, select, os, struct, fcntl, termios
 import colorama
 from typing import Literal
+import ansi_escape
 
 app = QApplication(sys.argv)
 default_color = 'white'
@@ -126,13 +127,8 @@ class MainWindow(QMainWindow):
                 self.stdout_thread.start()
             else:
                 if self.textout != b'':
-                    cursor = QTextCursor(self.output.textCursor())
-                    cursor.movePosition(cursor.MoveOperation.End)
-                    f = QTextCharFormat()
-                    f.setFontWeight(QFont.Weight.DemiBold)
-                    f.setForeground(QBrush(QColor(default_color)))
-                    cursor.setCharFormat(f)
-                    cursor.insertText(self.textout.decode('latin-1'))
+                    writer = ansi_escape.TextWriter()
+                    writer.process_and_write(self.textout.decode('latin-1'), self.output, QColor(default_color))
                     self.textout = b''
                     self.stdout_thread = None
             if type(a0) == QTimerEvent:
