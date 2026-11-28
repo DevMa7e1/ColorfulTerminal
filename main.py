@@ -3,39 +3,12 @@ from PyQt6.QtGui import QCloseEvent, QFocusEvent, QKeyEvent, QTextCursor, QTextC
 from PyQt6.QtWidgets import QApplication, QMainWindow, QWidget, QTextEdit, QPlainTextEdit, QHBoxLayout
 import sys, subprocess, threading
 import pty, select, os, struct, fcntl, termios
-import colorama
 from typing import Literal
 import ansi_escape
+from inputoutput import *
 
 app = QApplication(sys.argv)
 default_color = 'white'
-
-class Output(QTextEdit):
-    def __init__(self, parent: MainWindow) -> None:
-        super().__init__(None, parent)
-        self.mw = parent
-        self.setStyleSheet('background-color: black')
-    def focusInEvent(self, e: QFocusEvent | None) -> None:
-        self.mw.input.setFocus(Qt.FocusReason.MouseFocusReason)
-        return super().focusInEvent(e)
-
-class Input(QPlainTextEdit):
-    def __init__(self, parent: MainWindow) -> None:
-        self.mw = parent
-        super().__init__('', parent)
-    def keyPressEvent(self, a0: QKeyEvent | None) -> None:
-        if type(a0) == QKeyEvent:
-            match a0.key():
-                case Qt.Key.Key_Backspace:
-                    if self.mw.terminal_mode == 'cooked' and self.mw.textin != b'':
-                        self.mw.textin = self.mw.textin[:-1]
-                        cursor = self.mw.output.textCursor()
-                        cursor.movePosition(QTextCursor.MoveOperation.End)
-                        cursor.deletePreviousChar()
-                    elif self.mw.terminal_mode == 'raw':
-                        os.write(self.mw.masters[2], b'\b')
-                case _:
-                    return super().keyPressEvent(a0)
 
 class MainWindow(QMainWindow):
     def __init__(self, /, parent: QWidget | None = None) -> None:
@@ -60,7 +33,7 @@ class MainWindow(QMainWindow):
         self.masters = [mo, me, mi]
 
         env = os.environ.copy()
-        self.process = subprocess.Popen(['/bin/sh'], stdin=si, stdout=so, stderr=se, close_fds=True, bufsize=1, env=env)
+        self.process = subprocess.Popen(['/bin/bash'], stdin=si, stdout=so, stderr=se, close_fds=True, bufsize=1, env=env)
         self.stdout_thread = None
         self.textout = b''
         self.textin = b''
@@ -105,10 +78,14 @@ class MainWindow(QMainWindow):
 
     def stdout_thread_func(self):
         r, _, _ = select.select(self.masters[:2], [], [], 0.04)
-        if self.masters[0] in r:
-            self.textout = os.read(self.masters[0], 512)
         if self.masters[1] in r:
-            self.textout += os.read(self.masters[1], 512)
+            while self.masters[1] in r:
+                self.textout += os.read(self.masters[1], 512)
+                r, _, _ = select.select(self.masters[:2], [], [], 0.04)
+        elif self.masters[0] in r:
+            while self.masters[0] in r:
+                self.textout += os.read(self.masters[0], 512)
+                r, _, _ = select.select(self.masters[:2], [], [], 0.04)
 
     def closeEvent(self, a0: QCloseEvent | None) -> None:
         if self.process.returncode == None:

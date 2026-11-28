@@ -1,8 +1,8 @@
 from PyQt6.QtGui import QTextCursor, QTextCharFormat, QFont, QBrush, QColor
-from PyQt6.QtWidgets import QTextEdit
+from inputoutput import *
 
 class TextWriter():
-    def process_and_write(self, raw: str, textbox: QTextEdit, default_color: QColor):
+    def process_and_write(self, raw: str, textbox: Output, default_color: QColor):
         i = 0
         cursor = QTextCursor(textbox.textCursor())
         cursor.movePosition(cursor.MoveOperation.End)
@@ -16,41 +16,67 @@ class TextWriter():
             return len(raw) - i - 1
         while i < len(raw):
             if raw[i] == '\x1B':
-                inside_sequence = True
                 if len_left() >= 1:
                     if raw[i+1] == '[':
                         i += 2
-                        while(inside_sequence):
-                            match raw[i]:
-                                case '3':
-                                    f.setForeground(QBrush(self.code_to_color(raw[i+1], default_color)))
-                                    i += 3
-                                case '4':
-                                    f.setBackground(QBrush(self.code_to_color(raw[i+1], default_color)))
-                                    i += 3
-                                case '0':
-                                    f.setForeground(QBrush(default_color))
-                                    f.setBackground(QBrush(QColor('black')))
-                                    f.setFontWeight(QFont.Weight.Normal)
-                                    i += 2
-                                    if i < len(raw):
-                                        if raw[i] == 'm':
-                                            i += 1
-                                case _:
-                                    if raw[i+2] == 'm':
-                                        i += 3
-                                    else:
-                                        i += 2
-                            if len_left() >= 0:
-                                if raw[i] != ';':
-                                    inside_sequence = False
-                                else:
-                                    i += 1
+                        # Check and read parameter characters
+                        param = raw[i]
+                        while 48 <= param.encode()[-1] and param.encode()[-1] <= 63:
+                            # Read and advance until no parameter characters are left
+                            i += 1
+                            param += raw[i]
+                        param = param[:-1]
 
-            cursor.movePosition(QTextCursor.MoveOperation.End)
-            cursor.setCharFormat(f)
-            cursor.insertText(raw[i])
-            i += 1
+                        # Check and read intermediate characters
+                        interm = raw[i]
+                        while 32 <= interm.encode()[-1] and interm.encode()[-1] <= 47:
+                            # Read and advance until no parameter characters are left
+                            print(interm.encode()[-1], i)
+                            print(interm.encode())
+                            i += 1
+                            interm += raw[i]
+                        interm = interm[:-1]
+
+                        # Check command
+                        command = raw[i]
+                        if 64 <= command.encode()[0] and command.encode()[0] <= 127:
+                            # Reached a command, can stop looking
+                            i += 1
+                            match command:
+                                case 'm':
+                                    arguments = param.split(';')
+                                    if param != '':
+                                        for argument in arguments:
+                                            num = int(argument)
+                                            if num == 0:
+                                                f.setBackground(QBrush(QColor('black')))
+                                                f.setForeground(QBrush(QColor(default_color)))
+                                                f.setFontWeight(QFont.Weight.Normal)
+                                            elif num == 1:
+                                                f.setFontWeight(QFont.Weight.Bold)
+                                            elif num // 10 == 3:
+                                                f.setForeground(QBrush(self.code_to_color(str(num % 10), default_color)))
+                                            elif num // 10 == 4:
+                                                f.setBackground(QBrush(self.code_to_color(str(num % 10), default_color)))
+                                case _:
+                                    print((command, param, interm))
+                    elif raw[i+1] == ']':
+                        i += 2
+                        match raw[i]+raw[i+1]:
+                            case '0;':
+                                i += 2
+                                title = ''
+                                while raw[i] != '\x07':
+                                    title += raw[i]
+                                    i += 1
+                                i += 1
+                                textbox.mw.setWindowTitle(title)
+            else:
+                cursor.movePosition(QTextCursor.MoveOperation.End)
+                cursor.setCharFormat(f)
+                cursor.insertText(raw[i])
+                i += 1
+    
     def code_to_color(self, code: str, default_color: QColor):
         match code:
             case '0':
