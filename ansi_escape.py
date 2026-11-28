@@ -43,7 +43,7 @@ class TextWriter():
                             # Reached a command, can stop looking
                             i += 1
                             match command:
-                                case 'm':
+                                case 'm': # Text style commands
                                     arguments = param.split(';')
                                     if param != '':
                                         for argument in arguments:

@@ -17,9 +17,8 @@ class MainWindow(QMainWindow):
         self.setWindowTitle('ColorfulTerminal')
 
         self.terminal_mode: Literal['raw', 'cooked'] = 'cooked'
-        self.output = Output(parent=self)
+        self.output = IOutput(parent=self)
         self.term_size = (20, 20)
-        self.output.setReadOnly(True)
         self.input = Input(parent=self)
         self.input.textChanged.connect(self.text_inputted)
         self.input.setMaximumSize(QSize(0, 0))
@@ -47,34 +46,7 @@ class MainWindow(QMainWindow):
         self.setCentralWidget(maincontainer)
 
     def text_inputted(self):
-        if self.input.toPlainText() != '':
-            self.textin += self.input.toPlainText().encode()
-            if self.terminal_mode == 'raw':
-                os.write(self.masters[2], self.input.toPlainText().encode())
-                self.stdout_thread = None
-                cursor = QTextCursor(self.output.textCursor())
-                cursor.movePosition(cursor.MoveOperation.End)
-                f = QTextCharFormat()
-                f.setFontWeight(QFont.Weight.DemiBold)
-                f.setForeground(QBrush(QColor(default_color)))
-                cursor.setCharFormat(f)
-                cursor.insertText(self.textin.decode('latin-1'))
-                self.textin = b''
-                self.input.setPlainText('')
-            else:
-                if self.textin.endswith(b'\n'):
-                    os.write(self.masters[2], self.textin)
-                    self.stdout_thread = None
-                    self.textin = b''
-                cursor = QTextCursor(self.output.textCursor())
-                cursor.movePosition(cursor.MoveOperation.End)
-                f = QTextCharFormat()
-                f.setFontWeight(QFont.Weight.DemiBold)
-                f.setForeground(QBrush(QColor(default_color)))
-                cursor.setCharFormat(f)
-                if self.textin != b'':
-                    cursor.insertText(chr(self.textin[-1]))
-                self.input.setPlainText('')
+        pass
 
     def stdout_thread_func(self):
         r, _, _ = select.select(self.masters[:2], [], [], 0.04)
@@ -104,8 +76,6 @@ class MainWindow(QMainWindow):
                 self.stdout_thread.start()
             else:
                 if self.textout != b'':
-                    writer = ansi_escape.TextWriter()
-                    writer.process_and_write(self.textout.decode('latin-1'), self.output, QColor(default_color))
                     self.textout = b''
                     self.stdout_thread = None
             if type(a0) == QTimerEvent:
