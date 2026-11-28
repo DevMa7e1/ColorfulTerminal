@@ -1,23 +1,8 @@
-from PyQt6.QtWidgets import QTextEdit, QPlainTextEdit, QLabel
-from PyQt6.QtGui import QFocusEvent, QKeyEvent, QTextCursor
+from PyQt6.QtWidgets import QPlainTextEdit, QLabel
+from PyQt6.QtGui import QFocusEvent, QKeyEvent
 from PyQt6.QtCore import Qt
 import os
 from PIL import Image, ImageDraw, ImageFont
-
-class Output(QTextEdit):
-    def __init__(self, parent) -> None:
-        super().__init__(None, parent)
-        self.mw = parent
-
-        font = self.font()
-        font.setFamily('monospace')
-        self.setFont(font)
-        self.setWordWrapMode(self.wordWrapMode().WrapAnywhere)
-
-        self.setStyleSheet('background-color: black')
-    def focusInEvent(self, e: QFocusEvent | None) -> None:
-        self.mw.input.setFocus(Qt.FocusReason.MouseFocusReason)
-        return super().focusInEvent(e)
 
 class IOutput(QLabel):
     def __init__(self, /, parent) -> None:
@@ -26,21 +11,61 @@ class IOutput(QLabel):
         self.char_size = (80, 20)
         self.font_size = 15
         self.monospace_font = ImageFont.truetype('./font/terminal.ttf', self.font_size)
+        self.monospace_font_bold = ImageFont.truetype('./font/terminal-bold.ttf', self.font_size)
         self.current_position = [0, 0]
+        self.last_position = (0, 0)
+
+        self.default_background = (0, 0, 0, 255)
+        self.default_foreground = (255, 255, 255, 255)
 
         self.image = Image.new('RGBA', (10, 10), (0, 0, 0, 255))
         self.draw = ImageDraw.ImageDraw(self.image)
 
         self.pixel_size = (int(self.draw.textlength('a'*self.char_size[0], font=self.monospace_font)), int(self.monospace_font.size*self.char_size[1]))
+        self.constants = (self.draw.textlength('a', font=self.monospace_font), self.monospace_font.size)
         self.image = self.image.resize(self.pixel_size, 0)
         self.draw = ImageDraw.ImageDraw(self.image)
 
-        self.draw.text((0, 0), 'abcdefghijklmnopqrst', fill=(255, 255, 255, 255), font=self.monospace_font)
         self.setPixmap(self.image.toqpixmap())
 
     def focusInEvent(self, e: QFocusEvent | None) -> None:
             self.mw.input.setFocus(Qt.FocusReason.MouseFocusReason)
             return super().focusInEvent(e)
+
+    def write_character(self, character: str, color: tuple[int, int, int, int], background: tuple[int, int, int, int], bold: bool):
+        if character == '\r':
+            self.current_position[0] = 0
+        elif character == '\n':
+            self.current_position[1] += 1
+            self.current_position[0] = 0
+        else:
+            pixel_position = (self.current_position[0] * self.constants[0], self.current_position[1] * self.constants[1])
+            if not bold:
+                self.draw.rectangle((pixel_position[0], pixel_position[1], pixel_position[0] + self.constants[0], pixel_position[1] + self.constants[1]), fill=background)
+                self.draw.text(pixel_position, character, fill=color, font=self.monospace_font)
+            else:
+                self.draw.rectangle((pixel_position[0], pixel_position[1], pixel_position[0] + self.constants[0], pixel_position[1] + self.constants[1]), fill=background)
+                self.draw.text(pixel_position, character, fill=color, font=self.monospace_font_bold)
+            self.last_position = pixel_position
+            self.current_position[0] += 1
+
+            if self.current_position[0] >= self.char_size[0]:
+                self.current_position[0] = 0
+                self.current_position[1] += 1
+            if self.current_position[1] >= self.char_size[1]:
+                old = self.image.crop((0, self.constants[1], self.image.width, self.image.height))
+                self.draw.rectangle((0, 0, self.image.width, self.image.height), self.default_background, width=0)
+                self.image.paste(old, (0, 0))
+                self.current_position[1] -= 1
+
+    def refresh(self):
+        self.setPixmap(self.image.toqpixmap())
+
+    def backspace(self):
+        self.draw.rectangle((self.last_position[0], self.last_position[1], self.last_position[0] + self.constants[0], self.last_position[1] + self.constants[1]), fill=self.default_background)
+        self.current_position[0] -= 1
+        self.last_position = ((self.current_position[0]-1) * self.constants[0], self.current_position[1] * self.constants[1])
+        self.refresh()
 
 class Input(QPlainTextEdit):
     def __init__(self, parent) -> None:
@@ -52,9 +77,7 @@ class Input(QPlainTextEdit):
                 case Qt.Key.Key_Backspace:
                     if self.mw.terminal_mode == 'cooked' and self.mw.textin != b'':
                         self.mw.textin = self.mw.textin[:-1]
-                        cursor = self.mw.output.textCursor()
-                        cursor.movePosition(QTextCursor.MoveOperation.End)
-                        cursor.deletePreviousChar()
+                        self.mw.output.backspace()
                     elif self.mw.terminal_mode == 'raw':
                         os.write(self.mw.masters[2], b'\b')
                 case _:
