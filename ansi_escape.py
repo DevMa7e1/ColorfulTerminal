@@ -84,80 +84,89 @@ class TextWriter():
                             if 64 <= command.encode()[0] and command.encode()[0] <= 127:
                                 # Reached a command, can stop looking
                                 i += 1
-                                match command:
-                                    case 'm': # Text style commands
-                                        arguments = param.split(';')
-                                        if param != '':                                            
-                                            if arguments[0] == '38':
-                                                if len(arguments) > 1:
-                                                    if arguments[1] == '5':
-                                                        color = int(arguments[2])
-                                                        if color <= 7:
-                                                            fcolor = self.code_to_color(str(color), default_color)
-                                                        elif color <= 15:
-                                                            fcolor = self.bright_code_to_color(str(color-8), default_color)
-                                                        elif color <= 231:
-                                                            f = open(parent_path+'color-palate')
-                                                            color = f.read().split('\n')[color-15]
-                                                            fcolor = (int(color[1:3], 16), int(color[3:5], 16), int(color[5:7], 16), 255)
-                                                        else:
-                                                            color -= 231
-                                                            fcolor = (int(color/24), int(color/24), int(color/24), 255)
-                                            elif arguments[0] == '48':
-                                                if len(arguments) > 1:
-                                                    if arguments[1] == '5':
-                                                        color = int(arguments[2])
-                                                        if color <= 7:
-                                                            bcolor = self.code_to_color(str(color), default_color)
-                                                        elif color <= 15:
-                                                            bcolor = self.bright_code_to_color(str(color-8), default_color)
-                                                        elif color <= 231:
-                                                            f = open(parent_path+'color-palate')
-                                                            color = f.read().split('\n')[color-15]
-                                                            bcolor = (int(color[1:3], 16), int(color[3:5], 16), int(color[5:7], 16), 255)
-                                                        else:
-                                                            color -= 231
-                                                            fcolor = (int(color/24), int(color/24), int(color/24), 255)
-                                            else:
-                                                for argument in arguments:
-                                                    num = int(argument)
-                                                    if num == 0:
-                                                        bcolor = default_bg
-                                                        fcolor = default_color
-                                                        bold = False
-                                                    elif num == 1:
-                                                        bold = True
-                                                    elif num // 10 == 3:
-                                                        fcolor = self.code_to_color(str(num % 10), default_color)
-                                                    elif num // 10 == 4:
-                                                        bcolor = self.code_to_color(str(num % 10), default_bg)
-                                                    elif num // 10 == 9:
-                                                        fcolor = self.bright_code_to_color(str(num % 10), default_color)
-                                                    elif num // 10 == 10:
-                                                        bcolor = self.bright_code_to_color(str(num % 10), default_bg)
-                                        else:
-                                            bcolor = default_bg
-                                            fcolor = default_color
-                                            bold = False
-                                    case 'H': # Cursor movement commands
-                                        if param == '':
-                                            textbox.go_to(0, 0)
-                                        else:
+                                try:
+                                    match command:
+                                        case 'm': # Text style commands
                                             arguments = param.split(';')
-                                            if len(arguments) == 2:
-                                                textbox.go_to(int(arguments[1])-1, int(arguments[0])-1)
-                                    case 'A':
-                                        textbox.current_position[1] -= int(param)
-                                    case 'B':
-                                        textbox.current_position[1] += int(param)
-                                    case 'C':
-                                        textbox.current_position[0] += int(param)
-                                    case 'D':
-                                        textbox.current_position[0] += int(param)
-                                    case 'G': # Skipped E and F
-                                        textbox.current_position[0] = int(param)
-                                    case _:
-                                        print('Unknown escape code:', param+interm+command)
+                                            if param != '':                                            
+                                                if arguments[0] == '38':
+                                                    if len(arguments) > 1:
+                                                        if arguments[1] == '5':
+                                                            color = int(arguments[2])
+                                                            if color <= 7:
+                                                                fcolor = self.code_to_color(str(color), default_color)
+                                                            elif color <= 15:
+                                                                fcolor = self.bright_code_to_color(str(color-8), default_color)
+                                                            elif color <= 231:
+                                                                f = open(parent_path+'color-palate')
+                                                                color = f.read().split('\n')[color-15]
+                                                                fcolor = (int(color[1:3], 16), int(color[3:5], 16), int(color[5:7], 16), 255)
+                                                            else:
+                                                                color -= 231
+                                                                fcolor = (int(color/24), int(color/24), int(color/24), 255)
+                                                elif arguments[0] == '48':
+                                                    if len(arguments) > 1:
+                                                        if arguments[1] == '5':
+                                                            color = int(arguments[2])
+                                                            if color <= 7:
+                                                                bcolor = self.code_to_color(str(color), default_color)
+                                                            elif color <= 15:
+                                                                bcolor = self.bright_code_to_color(str(color-8), default_color)
+                                                            elif color <= 231:
+                                                                f = open(parent_path+'color-palate')
+                                                                color = f.read().split('\n')[color-15]
+                                                                bcolor = (int(color[1:3], 16), int(color[3:5], 16), int(color[5:7], 16), 255)
+                                                            else:
+                                                                color -= 231
+                                                                fcolor = (int(color/24), int(color/24), int(color/24), 255)
+                                                else:
+                                                    for argument in arguments:
+                                                        num = int(argument)
+                                                        if num == 0:
+                                                            bcolor = default_bg
+                                                            fcolor = default_color
+                                                            bold = False
+                                                        elif num == 1:
+                                                            bold = True
+                                                        elif num // 10 == 3:
+                                                            fcolor = self.code_to_color(str(num % 10), default_color)
+                                                        elif num // 10 == 4:
+                                                            bcolor = self.code_to_color(str(num % 10), default_bg)
+                                                        elif num // 10 == 9:
+                                                            fcolor = self.bright_code_to_color(str(num % 10), default_color)
+                                                        elif num // 10 == 10:
+                                                            bcolor = self.bright_code_to_color(str(num % 10), default_bg)
+                                            else:
+                                                bcolor = default_bg
+                                                fcolor = default_color
+                                                bold = False
+                                        case 'H': # Cursor movement commands
+                                            if param == '':
+                                                textbox.go_to(0, 0)
+                                            else:
+                                                arguments = param.split(';')
+                                                if len(arguments) == 2:
+                                                    textbox.go_to(int(arguments[1])-1, int(arguments[0])-1)
+                                        case 'A':
+                                            textbox.current_position[1] -= int(param)
+                                        case 'B':
+                                            textbox.current_position[1] += int(param)
+                                        case 'C':
+                                            textbox.current_position[0] += int(param)
+                                        case 'D':
+                                            textbox.current_position[0] += int(param)
+                                        case 'G': # Skipped E and F
+                                            textbox.current_position[0] = int(param) - 1
+                                        case 'l':
+                                            if param == '?7':
+                                                textbox.autowrap = False
+                                        case 'h':
+                                            if param == '?7':
+                                                textbox.autowrap = True
+                                        case _:
+                                            print('Unknown escape code:', param+interm+command)
+                                except:
+                                    print('Escape code processing failed for:', param+interm+command)
                         elif self.buffer[i+1] == ']': # OS commands (I think)
                             i += 2
                             match self.buffer[i]+self.buffer[i+1]:

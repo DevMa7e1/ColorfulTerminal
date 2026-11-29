@@ -69,8 +69,9 @@ class MainWindow(QMainWindow):
 
     def stdout_thread_func(self):
         r, _, _ = select.select(self.masters[:1], [], [], 0.04)
-        if self.masters[0] in r:
+        while self.masters[0] in r:
             self.textout += os.read(self.masters[0], 512)
+            r, _, _ = select.select(self.masters[:1], [], [], 0.04)
 
     def closeEvent(self, a0: QCloseEvent | None) -> None:
         if self.process.returncode == None:
@@ -88,7 +89,7 @@ class MainWindow(QMainWindow):
                 self.stdout_thread = threading.Thread(target=self.stdout_thread_func)
                 self.stdout_thread.start()
             else:
-                if self.textout != b'':
+                if not self.stdout_thread.is_alive() and self.textout != b'':
                     self.writer.process_and_write(self.textout.decode('latin-1'), self.output, self.output.default_foreground, self.output.default_background)
                     self.textout = b''
                     self.stdout_thread = None

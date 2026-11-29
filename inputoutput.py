@@ -16,12 +16,13 @@ class IOutput(QLabel):
     def __init__(self, /, parent) -> None:
         super().__init__()
         self.mw = parent
-        self.char_size = (120, 40)
+        self.char_size = (110, 30)
         self.font_size = 15
         self.monospace_font = ImageFont.truetype(Path(__file__).parent.absolute().joinpath('font/terminal.ttf'), self.font_size)
         self.monospace_font_bold = ImageFont.truetype(Path(__file__).parent.absolute().joinpath('font/terminal-bold.ttf'), self.font_size)
         self.current_position = [0, 0]
         self.last_position = (0, 0)
+        self.autowrap = True
 
         self.default_background = (0, 0, 0, 255)
         self.default_foreground = (255, 255, 255, 255)
@@ -38,8 +39,10 @@ class IOutput(QLabel):
         self.image = Image.new('RGBA', (10, 10), self.default_background)
         self.draw = ImageDraw.ImageDraw(self.image)
 
-        self.pixel_size = (int(self.draw.textlength('a'*self.char_size[0], font=self.monospace_font)), int(self.monospace_font.size*self.char_size[1]))
-        self.constants = (self.draw.textlength('a', font=self.monospace_font), self.monospace_font.size)
+        ascent, descent = self.monospace_font.getmetrics()
+        self.constants = (self.draw.textlength('a', font=self.monospace_font), self.monospace_font.size+descent)
+
+        self.pixel_size = (int(self.constants[0]*self.char_size[0]), int(self.constants[1]*self.char_size[1]))
         self.image = self.image.resize(self.pixel_size, 0)
         self.draw = ImageDraw.ImageDraw(self.image)
         if self.background != None:
@@ -52,6 +55,12 @@ class IOutput(QLabel):
             return super().focusInEvent(e)
 
     def write_character(self, character: str, color: tuple[int, int, int, int], background: tuple[int, int, int, int], bold: bool):
+        if self.current_position[1] >= self.char_size[1]:
+            self.current_position[1] -= 1
+            old = self.image.crop((0, self.constants[1], self.image.width, self.image.height))
+            self.draw.rectangle((0, 0, self.image.width, self.image.height), self.default_background, width=0)
+            self.image.paste(old, (0, 0))
+            self.draw = ImageDraw.ImageDraw(self.image)
         if character == '\r':
             self.current_position[0] = 0
         elif character == '\n':
@@ -68,14 +77,15 @@ class IOutput(QLabel):
             self.last_position = pixel_position
             self.current_position[0] += 1
 
-            if self.current_position[0] >= self.char_size[0]:
+            if self.current_position[0] >= self.char_size[0] and self.autowrap:
                 self.current_position[0] = 0
                 self.current_position[1] += 1
             if self.current_position[1] >= self.char_size[1]:
+                self.current_position[1] -= 1
                 old = self.image.crop((0, self.constants[1], self.image.width, self.image.height))
                 self.draw.rectangle((0, 0, self.image.width, self.image.height), self.default_background, width=0)
                 self.image.paste(old, (0, 0))
-                self.current_position[1] -= 1
+                self.draw = ImageDraw.ImageDraw(self.image)
 
     def go_to(self, x, y):
         self.current_position[0] = x
@@ -92,7 +102,7 @@ class IOutput(QLabel):
     def backspace(self):
         self.draw.rectangle((self.last_position[0], self.last_position[1], self.last_position[0] + self.constants[0], self.last_position[1] + self.constants[1]), fill=self.default_background)
         self.current_position[0] -= 1
-        if self.current_position[0] < 0:
+        if self.current_position[0] <= 0:
             self.current_position[0] = self.char_size[0]
             self.current_position[1] -= 1
         self.last_position = ((self.current_position[0]-1) * self.constants[0], self.current_position[1] * self.constants[1])
