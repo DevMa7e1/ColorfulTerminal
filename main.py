@@ -8,7 +8,6 @@ import ansi_escape
 from inputoutput import *
 
 app = QApplication(sys.argv)
-default_color = 'white'
 
 class MainWindow(QMainWindow):
     def __init__(self, /, parent: QWidget | None = None) -> None:
@@ -23,16 +22,15 @@ class MainWindow(QMainWindow):
         self.input.textChanged.connect(self.text_inputted)
         self.input.setMaximumSize(QSize(0, 0))
         self.timer_id = self.startTimer(1, Qt.TimerType.CoarseTimer)
+        self.writer = ansi_escape.TextWriter()
         mo, so = pty.openpty()
-        me, se = pty.openpty()
         mi, si = pty.openpty()
         fcntl.ioctl(mo, termios.TIOCSWINSZ, struct.pack('HHHH', self.term_size[0], self.term_size[1], 0, 0))
-        fcntl.ioctl(me, termios.TIOCSWINSZ, struct.pack('HHHH', self.term_size[0], self.term_size[1], 0, 0))
         fcntl.ioctl(mi, termios.TIOCSWINSZ, struct.pack('HHHH', self.term_size[0], self.term_size[1], 0, 0))
-        self.masters = [mo, me, mi]
+        self.masters = [mo, mo, mi]
 
         env = os.environ.copy()
-        self.process = subprocess.Popen(['/bin/bash'], stdin=si, stdout=so, stderr=se, close_fds=True, bufsize=1, env=env)
+        self.process = subprocess.Popen(['/bin/bash'], stdin=si, stdout=so, stderr=so, close_fds=True, bufsize=1, env=env)
         self.stdout_thread = None
         self.textout = b''
         self.textin = b''
@@ -58,6 +56,8 @@ class MainWindow(QMainWindow):
                 self.input.setPlainText('')
             elif self.terminal_mode == 'cooked':
                 if self.textin.endswith(b'\n'):
+                    for i in range(len(self.textin)-1):
+                        self.output.backspace()
                     os.write(self.masters[2], self.textin)
                     self.stdout_thread = None
                     self.textin = b''
@@ -67,15 +67,9 @@ class MainWindow(QMainWindow):
                 self.input.setPlainText('')
 
     def stdout_thread_func(self):
-        r, _, _ = select.select(self.masters[:2], [], [], 0.04)
-        if self.masters[1] in r:
-            while self.masters[1] in r:
-                self.textout += os.read(self.masters[1], 512)
-                r, _, _ = select.select(self.masters[:2], [], [], 0.04)
-        elif self.masters[0] in r:
-            while self.masters[0] in r:
-                self.textout += os.read(self.masters[0], 512)
-                r, _, _ = select.select(self.masters[:2], [], [], 0.04)
+        r, _, _ = select.select(self.masters[:1], [], [], 0.04)
+        if self.masters[0] in r:
+            self.textout += os.read(self.masters[0], 512)
 
     def closeEvent(self, a0: QCloseEvent | None) -> None:
         if self.process.returncode == None:
@@ -94,8 +88,7 @@ class MainWindow(QMainWindow):
                 self.stdout_thread.start()
             else:
                 if self.textout != b'':
-                    writer = ansi_escape.TextWriter()
-                    writer.process_and_write(self.textout.decode('latin-1'), self.output, self.output.default_foreground, self.output.default_background)
+                    self.writer.process_and_write(self.textout.decode('latin-1'), self.output, self.output.default_foreground, self.output.default_background)
                     self.textout = b''
                     self.stdout_thread = None
             if type(a0) == QTimerEvent:

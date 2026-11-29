@@ -8,7 +8,7 @@ class IOutput(QLabel):
     def __init__(self, /, parent) -> None:
         super().__init__()
         self.mw = parent
-        self.char_size = (80, 20)
+        self.char_size = (120, 40)
         self.font_size = 15
         self.monospace_font = ImageFont.truetype('./font/terminal.ttf', self.font_size)
         self.monospace_font_bold = ImageFont.truetype('./font/terminal-bold.ttf', self.font_size)
@@ -58,12 +58,19 @@ class IOutput(QLabel):
                 self.image.paste(old, (0, 0))
                 self.current_position[1] -= 1
 
+    def go_to(self, x, y):
+        self.current_position[0] = x
+        self.current_position[1] = y
+
     def refresh(self):
         self.setPixmap(self.image.toqpixmap())
 
     def backspace(self):
         self.draw.rectangle((self.last_position[0], self.last_position[1], self.last_position[0] + self.constants[0], self.last_position[1] + self.constants[1]), fill=self.default_background)
         self.current_position[0] -= 1
+        if self.current_position[0] < 0:
+            self.current_position[0] = self.char_size[0]
+            self.current_position[1] -= 1
         self.last_position = ((self.current_position[0]-1) * self.constants[0], self.current_position[1] * self.constants[1])
         self.refresh()
 
