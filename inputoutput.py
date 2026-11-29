@@ -3,6 +3,14 @@ from PyQt6.QtGui import QFocusEvent, QKeyEvent
 from PyQt6.QtCore import Qt
 import os
 from PIL import Image, ImageDraw, ImageFont
+from pathlib import Path
+import sys
+import numpy as np
+
+if getattr(sys, 'frozen', False):
+    application_path = Path(sys._MEIPASS) #type: ignore
+else:
+    application_path = Path(__file__).parent.absolute()
 
 class IOutput(QLabel):
     def __init__(self, /, parent) -> None:
@@ -10,23 +18,34 @@ class IOutput(QLabel):
         self.mw = parent
         self.char_size = (120, 40)
         self.font_size = 15
-        self.monospace_font = ImageFont.truetype('./font/terminal.ttf', self.font_size)
-        self.monospace_font_bold = ImageFont.truetype('./font/terminal-bold.ttf', self.font_size)
+        self.monospace_font = ImageFont.truetype(Path(__file__).parent.absolute().joinpath('font/terminal.ttf'), self.font_size)
+        self.monospace_font_bold = ImageFont.truetype(Path(__file__).parent.absolute().joinpath('font/terminal-bold.ttf'), self.font_size)
         self.current_position = [0, 0]
         self.last_position = (0, 0)
 
         self.default_background = (0, 0, 0, 255)
         self.default_foreground = (255, 255, 255, 255)
 
-        self.image = Image.new('RGBA', (10, 10), (0, 0, 0, 255))
+        if application_path.joinpath('background.png').exists():
+            self.background = Image.open(application_path.joinpath('background.png'))
+            self.default_background = (0, 0, 0, 0)
+        elif application_path.joinpath('background.jpg').exists():
+            self.background = Image.open(application_path.joinpath('background.jpg'))
+            self.default_background = (0, 0, 0, 0)
+        else:
+            self.background = None
+
+        self.image = Image.new('RGBA', (10, 10), self.default_background)
         self.draw = ImageDraw.ImageDraw(self.image)
 
         self.pixel_size = (int(self.draw.textlength('a'*self.char_size[0], font=self.monospace_font)), int(self.monospace_font.size*self.char_size[1]))
         self.constants = (self.draw.textlength('a', font=self.monospace_font), self.monospace_font.size)
         self.image = self.image.resize(self.pixel_size, 0)
         self.draw = ImageDraw.ImageDraw(self.image)
+        if self.background != None:
+            self.background = self.background.resize(self.pixel_size)
 
-        self.setPixmap(self.image.toqpixmap())
+        self.refresh()
 
     def focusInEvent(self, e: QFocusEvent | None) -> None:
             self.mw.input.setFocus(Qt.FocusReason.MouseFocusReason)
@@ -63,7 +82,12 @@ class IOutput(QLabel):
         self.current_position[1] = y
 
     def refresh(self):
-        self.setPixmap(self.image.toqpixmap())
+        if self.background != None:
+            img = self.background.copy()
+            img.alpha_composite(self.image)
+            self.setPixmap(img.toqpixmap())
+        else:
+            self.setPixmap(self.image.toqpixmap())
 
     def backspace(self):
         self.draw.rectangle((self.last_position[0], self.last_position[1], self.last_position[0] + self.constants[0], self.last_position[1] + self.constants[1]), fill=self.default_background)

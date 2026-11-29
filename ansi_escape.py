@@ -157,7 +157,7 @@ class TextWriter():
                                     case 'G': # Skipped E and F
                                         textbox.current_position[0] = int(param)
                                     case _:
-                                        print('Unknown command:', (param, interm, command))
+                                        print('Unknown escape code:', param+interm+command)
                         elif self.buffer[i+1] == ']': # OS commands (I think)
                             i += 2
                             match self.buffer[i]+self.buffer[i+1]:
