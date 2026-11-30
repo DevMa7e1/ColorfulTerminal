@@ -1,14 +1,14 @@
-from PyQt6.QtWidgets import QPlainTextEdit, QLabel
+from PyQt6.QtWidgets import QPlainTextEdit, QLabel, QMessageBox
 from PyQt6.QtGui import QFocusEvent, QKeyEvent
 from PyQt6.QtCore import Qt
 import os
 from PIL import Image, ImageDraw, ImageFont
 from pathlib import Path
 import sys
-import numpy as np
+import signal
 
 if getattr(sys, 'frozen', False):
-    application_path = Path(sys._MEIPASS) #type: ignore
+    application_path = Path(sys.executable).parent.absolute()
 else:
     application_path = Path(__file__).parent.absolute()
 
@@ -91,6 +91,9 @@ class IOutput(QLabel):
         self.current_position[0] = x
         self.current_position[1] = y
 
+    def clear_text(self):
+        self.draw.rectangle((0, 0, self.image.width, self.image.height), fill=self.default_background)
+
     def refresh(self):
         if self.background != None:
             img = self.background.copy()
@@ -101,16 +104,21 @@ class IOutput(QLabel):
 
     def backspace(self):
         self.draw.rectangle((self.last_position[0], self.last_position[1], self.last_position[0] + self.constants[0], self.last_position[1] + self.constants[1]), fill=self.default_background)
+        pixel_position = (self.current_position[0] * self.constants[0], self.current_position[1] * self.constants[1])
+        self.draw.rectangle((pixel_position[0], pixel_position[1], pixel_position[0] + self.constants[0], pixel_position[1] + self.constants[1]), fill=self.default_background)
         self.current_position[0] -= 1
         if self.current_position[0] <= 0:
             self.current_position[0] = self.char_size[0]
             self.current_position[1] -= 1
         self.last_position = ((self.current_position[0]-1) * self.constants[0], self.current_position[1] * self.constants[1])
+        pixel_position = (self.current_position[0] * self.constants[0], self.current_position[1] * self.constants[1])
+        self.draw.rectangle((pixel_position[0], pixel_position[1], pixel_position[0] + self.constants[0], pixel_position[1] + self.constants[1]), fill=self.default_foreground)
         self.refresh()
 
 class Input(QPlainTextEdit):
     def __init__(self, parent) -> None:
         self.mw = parent
+        self.ctrl = False
         super().__init__('', parent)
     def keyPressEvent(self, a0: QKeyEvent | None) -> None:
         if type(a0) == QKeyEvent:
@@ -121,5 +129,26 @@ class Input(QPlainTextEdit):
                         self.mw.output.backspace()
                     elif self.mw.terminal_mode == 'raw':
                         os.write(self.mw.masters[2], b'\b')
+                case Qt.Key.Key_Control:
+                    self.ctrl = True
                 case _:
-                    return super().keyPressEvent(a0)
+                    if not self.ctrl:
+                        return super().keyPressEvent(a0)
+                    else:
+                        match a0.key():
+                            case Qt.Key.Key_C:
+                                self.mw.process.send_signal(signal.SIGINT)
+                            case Qt.Key.Key_Backslash:
+                                self.mw.process.send_signal(signal.SIGQUIT)
+                            case _:
+                                if a0.key() >= 65 and a0.key() <= 90:
+                                    print(f'Sending CTRL+{chr(a0.key())}')
+                                    self.mw.textin = chr(a0.key()-64).encode()
+    def keyReleaseEvent(self, e: QKeyEvent | None) -> None:
+        if type(e) == QKeyEvent:
+            match e.key():
+                case Qt.Key.Key_Control:
+                    self.ctrl = False
+                case _:
+                    return super().keyReleaseEvent(e)
+        return None

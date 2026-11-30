@@ -25,8 +25,8 @@ class MainWindow(QMainWindow):
         self.writer = ansi_escape.TextWriter()
         mo, so = pty.openpty()
         mi, si = pty.openpty()
-        fcntl.ioctl(mo, termios.TIOCSWINSZ, struct.pack('HHHH', self.term_size[0], self.term_size[1], 0, 0))
-        fcntl.ioctl(mi, termios.TIOCSWINSZ, struct.pack('HHHH', self.term_size[0], self.term_size[1], 0, 0))
+        fcntl.ioctl(mo, termios.TIOCSWINSZ, struct.pack('HHHH', self.term_size[1], self.term_size[0], 0, 0))
+        fcntl.ioctl(mi, termios.TIOCSWINSZ, struct.pack('HHHH', self.term_size[1], self.term_size[0], 0, 0))
         self.masters = [mo, mo, mi]
 
         env = os.environ.copy()
@@ -64,6 +64,11 @@ class MainWindow(QMainWindow):
                     self.textin = b''
                 if self.textin != b'':
                     self.output.write_character(chr(self.textin[-1]), self.output.default_foreground, self.output.default_background, False)
+                    self.output.refresh()
+                    current_position = self.output.current_position
+                    constants = self.output.constants
+                    pixel_position = (current_position[0] * constants[0], current_position[1] * constants[1])
+                    self.output.draw.rectangle((pixel_position[0], pixel_position[1], pixel_position[0] + constants[0], pixel_position[1] + constants[1]), fill=self.output.default_foreground)
                     self.output.refresh()
                 self.input.setPlainText('')
 

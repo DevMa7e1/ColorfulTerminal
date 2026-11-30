@@ -1,6 +1,7 @@
 from inputoutput import *
+from pathlib import Path
 
-parent_path = './'
+parent_path = Path(__file__).parent.absolute()
 
 class TextWriter():
     def __init__(self) -> None:
@@ -54,6 +55,8 @@ class TextWriter():
         bcolor = default_bg
         bold = False
         self.buffer += raw
+        self.stuckfor = 0
+        self.stuckat = 0
 
         def len_left():
             return len(self.buffer) - i - 1
@@ -98,7 +101,7 @@ class TextWriter():
                                                             elif color <= 15:
                                                                 fcolor = self.bright_code_to_color(str(color-8), default_color)
                                                             elif color <= 231:
-                                                                f = open(parent_path+'color-palate')
+                                                                f = open(parent_path.joinpath('color-pallete'))
                                                                 color = f.read().split('\n')[color-15]
                                                                 fcolor = (int(color[1:3], 16), int(color[3:5], 16), int(color[5:7], 16), 255)
                                                             else:
@@ -113,7 +116,7 @@ class TextWriter():
                                                             elif color <= 15:
                                                                 bcolor = self.bright_code_to_color(str(color-8), default_color)
                                                             elif color <= 231:
-                                                                f = open(parent_path+'color-palate')
+                                                                f = open(parent_path.joinpath('color-pallete'))
                                                                 color = f.read().split('\n')[color-15]
                                                                 bcolor = (int(color[1:3], 16), int(color[3:5], 16), int(color[5:7], 16), 255)
                                                             else:
@@ -157,6 +160,9 @@ class TextWriter():
                                             textbox.current_position[0] += int(param)
                                         case 'G': # Skipped E and F
                                             textbox.current_position[0] = int(param) - 1
+                                        case 'J': # Erase some part of the screen
+                                            if param == '2': # Whole screen
+                                                textbox.clear_text()
                                         case 'l':
                                             if param == '?7':
                                                 textbox.autowrap = False
@@ -164,7 +170,7 @@ class TextWriter():
                                             if param == '?7':
                                                 textbox.autowrap = True
                                         case _:
-                                            print('Unknown escape code:', param+interm+command)
+                                            print('Unknown escape code:', '['+param+interm+command)
                                 except:
                                     print('Escape code processing failed for:', param+interm+command)
                         elif self.buffer[i+1] == ']': # OS commands (I think)
@@ -178,6 +184,27 @@ class TextWriter():
                                         i += 1
                                     i += 1
                                     textbox.mw.setWindowTitle(title)
+                                case _: # Unknown command - skip
+                                    cmd = ''
+                                    i += 1
+                                    while self.buffer[i].encode()[0] < 64:
+                                        cmd += self.buffer[i]
+                                        i += 1
+                                    cmd += self.buffer[i]
+                                    i += 1
+                                    print('Unknown escape code:', ']'+cmd)
+                        elif self.buffer[i+1] == ')' or self.buffer[i+1] == '(': # Special graphics / text mode commands - skipped
+                            i += 3
+                        elif self.buffer[i+1] == '=' or self.buffer[i+1] == '>': # Keypad commands - skipped
+                            i += 2
+                        else:
+                            self.stuckfor += 1
+                            if self.stuckat != i:
+                                self.stuckat = i
+                                self.stuckfor = 0
+                            if self.stuckfor >= 5:
+                                print(f'Stuck at {self.buffer[i:i+2].encode()} (i = {i}) for {self.stuckfor} iterations. Skipping.')
+                                i += 1
                 else:
                     textbox.write_character(self.buffer[i], fcolor, bcolor, bold)
                     i += 1
