@@ -28,10 +28,10 @@ class IOutput(QLabel):
         self.default_foreground = (255, 255, 255, 255)
 
         if application_path.joinpath('background.png').exists():
-            self.background = Image.open(application_path.joinpath('background.png'))
+            self.background = Image.open(application_path.joinpath('background.png')).convert('RGBA')
             self.default_background = (0, 0, 0, 0)
         elif application_path.joinpath('background.jpg').exists():
-            self.background = Image.open(application_path.joinpath('background.jpg'))
+            self.background = Image.open(application_path.joinpath('background.jpg')).convert('RGBA')
             self.default_background = (0, 0, 0, 0)
         else:
             self.background = None

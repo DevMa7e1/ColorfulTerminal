@@ -31,7 +31,7 @@ class MainWindow(QMainWindow):
 
         env = os.environ.copy()
         env['TERM'] = 'xterm-256color'
-        self.process = subprocess.Popen(['/bin/bash'], stdin=si, stdout=so, stderr=so, close_fds=True, bufsize=1, env=env)
+        self.process = subprocess.Popen([env['SHELL']], stdin=si, stdout=so, stderr=so, close_fds=True, bufsize=1, env=env)
         self.stdout_thread = None
         self.textout = b''
         self.textin = b''
